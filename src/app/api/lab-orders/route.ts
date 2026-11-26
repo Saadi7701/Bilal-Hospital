@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { labRepository } from "@/repositories/LabRepository";
 import { cashRepository } from "@/repositories/CashRepository";
-import { getPKTDateRange } from "@/lib/dateUtils";
+import { getPKTDateRange, getPKTMonthRange } from "@/lib/dateUtils";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -12,8 +12,9 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const debug = searchParams.get("debug") === "1" || searchParams.get("debug") === "true";
     const patientId = searchParams.get("patientId");
-    const period = searchParams.get("period") || "today"; // 'today' | 'all'
+    const period = searchParams.get("period") || "today"; // 'today' | 'month' | 'all'
     const pktDateRange = getPKTDateRange(searchParams.get("date"));
+    const pktMonthRange = getPKTMonthRange();
 
     if (debug) {
       let dbStatus = "connected";
@@ -63,12 +64,19 @@ export async function GET(req: Request) {
             },
           ],
         };
+      } else if (period === "month") {
+        whereClause = {
+          requestDate: {
+            gte: pktMonthRange.startOfPKTMonth,
+            lt: pktMonthRange.startOfNextPKTMonth,
+          },
+        };
       }
 
       const records = await prisma.labOrder.findMany({
         where: whereClause,
         orderBy: { createdAt: "desc" },
-        take: period === "all" ? 500 : 200,
+        ...(period === "month" ? {} : { take: period === "all" ? 500 : 200 }),
         include: { items: true, patient: { select: { cnic: true, age: true, gender: true } } },
       });
       orders = records.map((o: any) => ({

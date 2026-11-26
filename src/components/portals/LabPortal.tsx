@@ -67,7 +67,7 @@ import {
 import { labTemplateEngine } from "../../lib/labTemplateEngine";
 import { labPdfReportGenerator } from "../../lib/pdfReportGenerator";
 import { formatPKTDateAndDay, toPKTDateString } from "../../lib/dateUtils";
-import { createPatientApi } from "../../lib/apiClient";
+import { createPatientApi, fetchLabOrdersFromApi } from "../../lib/apiClient";
 
   interface LabPortalProps {
     activeTab: string;
@@ -117,7 +117,7 @@ export const LabPortal: React.FC<LabPortalProps> = ({
   const [uploadedImageBase64, setUploadedImageBase64] = useState<string | undefined>(undefined);
   const [searchMrnQuery, setSearchMrnQuery] = useState("");
   const [labExpenses, setLabExpenses] = useState<CashTransactionRecord[]>([]);
-  const [labEarningPeriod, setLabEarningPeriod] = useState<"TODAY" | "WEEK" | "ALL">("TODAY");
+  const [labEarningPeriod, setLabEarningPeriod] = useState<"TODAY" | "WEEK" | "MONTH" | "ALL">("TODAY");
   const [isLoadingLabExpenses, setIsLoadingLabExpenses] = useState(false);
   const [labExpenseError, setLabExpenseError] = useState("");
   const [isLabExpenseModalOpen, setIsLabExpenseModalOpen] = useState(false);
@@ -185,8 +185,11 @@ export const LabPortal: React.FC<LabPortalProps> = ({
   const [newReqCategoryFilter, setNewReqCategoryFilter] = useState("ALL");
 
   // Daily Log Date & Archiving State
-  const [selectedLogDate, setSelectedLogDate] = useState<string>("ALL");
+  const [selectedLogDate, setSelectedLogDate] = useState<"ALL" | "TODAY" | "YESTERDAY" | "MONTH">("ALL");
   const [showArchivedTab, setShowArchivedTab] = useState(false);
+  const [monthlyLabOrders, setMonthlyLabOrders] = useState<LabOrderRecord[]>([]);
+  const [isLoadingMonthlyLabOrders, setIsLoadingMonthlyLabOrders] = useState(false);
+  const [monthlyLabOrdersError, setMonthlyLabOrdersError] = useState("");
   const [archivedOrderIds, setArchivedOrderIds] = useState<string[]>(() => {
     if (typeof window === "undefined") return [];
     try {
@@ -199,6 +202,29 @@ export const LabPortal: React.FC<LabPortalProps> = ({
 
   // Full historical lab orders (all periods) for archive tab
   const [allLabOrders, setAllLabOrders] = useState<LabOrderRecord[]>([]);
+
+  useEffect(() => {
+    if (selectedLogDate !== "MONTH" && labEarningPeriod !== "MONTH") return;
+    let isCurrentRequest = true;
+    setIsLoadingMonthlyLabOrders(true);
+    setMonthlyLabOrdersError("");
+    fetchLabOrdersFromApi("month")
+      .then((orders) => {
+        if (isCurrentRequest) setMonthlyLabOrders(orders);
+      })
+      .catch((error: unknown) => {
+        console.error("[Lab Portal] Failed to load monthly lab orders:", error);
+        if (isCurrentRequest) {
+          setMonthlyLabOrdersError("Unable to load this month's lab orders. Please try again.");
+        }
+      })
+      .finally(() => {
+        if (isCurrentRequest) setIsLoadingMonthlyLabOrders(false);
+      });
+    return () => {
+      isCurrentRequest = false;
+    };
+  }, [selectedLogDate, labEarningPeriod]);
 
   // Fetch all orders when archive tab is opened
   useEffect(() => {
@@ -820,8 +846,10 @@ export const LabPortal: React.FC<LabPortalProps> = ({
   const weekEndDate = new Date(weekStartDate);
   weekEndDate.setUTCDate(weekStartDate.getUTCDate() + 6);
   const weekEndPKT = weekEndDate.toISOString().slice(0, 10);
+  const currentMonthPKT = todayPKT.slice(0, 7);
 
   const labOrdersWithEarnings = labOrders.filter((order) => Number(order.totalFee) > 0);
+  const monthlyLabOrdersWithEarnings = monthlyLabOrders.filter((order) => Number(order.totalFee) > 0);
   const getLabOrderDate = (order: LabOrderRecord) => toPKTDateString(order.createdAt || order.requestDate);
   const todayLabEarnings = labOrdersWithEarnings
     .filter((order) => getLabOrderDate(order) === todayPKT)
@@ -829,17 +857,20 @@ export const LabPortal: React.FC<LabPortalProps> = ({
   const weeklyLabEarnings = labOrdersWithEarnings
     .filter((order) => getLabOrderDate(order) >= weekStartPKT && getLabOrderDate(order) <= weekEndPKT)
     .reduce((sum, order) => sum + Number(order.totalFee), 0);
-  const visibleLabEarnings = labOrdersWithEarnings
+  const visibleLabEarnings = (labEarningPeriod === "MONTH" ? monthlyLabOrdersWithEarnings : labOrdersWithEarnings)
     .filter((order) => {
       const orderDate = getLabOrderDate(order);
       if (labEarningPeriod === "TODAY") return orderDate === todayPKT;
       if (labEarningPeriod === "WEEK") return orderDate >= weekStartPKT && orderDate <= weekEndPKT;
+      if (labEarningPeriod === "MONTH") return orderDate.slice(0, 7) === currentMonthPKT;
       return true;
     })
     .sort((a, b) => new Date(b.createdAt || b.requestDate).getTime() - new Date(a.createdAt || a.requestDate).getTime());
 
   // When archive tab is active, use the full historical list; otherwise today's prop
-  const sourceOrders = showArchivedTab ? allLabOrders : labOrders;
+  const sourceOrders = selectedLogDate === "MONTH"
+    ? monthlyLabOrders
+    : showArchivedTab ? allLabOrders : labOrders;
 
   const filteredOrders = sourceOrders.filter((l) => {
     const isArchived = archivedOrderIds.includes(l.id);
@@ -848,7 +879,7 @@ export const LabPortal: React.FC<LabPortalProps> = ({
     if (selectedLogDate !== "ALL") {
       if (selectedLogDate === "TODAY" && l.requestDate !== todayPKT) return false;
       if (selectedLogDate === "YESTERDAY" && l.requestDate !== yesterdayPKT) return false;
-      if (selectedLogDate !== "TODAY" && selectedLogDate !== "YESTERDAY" && l.requestDate !== selectedLogDate) return false;
+      if (selectedLogDate === "MONTH" && toPKTDateString(l.requestDate).slice(0, 7) !== currentMonthPKT) return false;
     }
 
     if (!searchMrnQuery.trim()) return true;
@@ -864,12 +895,14 @@ export const LabPortal: React.FC<LabPortalProps> = ({
   // Download Daily ZIP Archive Handler
   const handleDownloadDailyZip = async () => {
 
-    const targetOrders = labOrders.filter((o) => {
+    const zipSourceOrders = selectedLogDate === "MONTH" ? monthlyLabOrders : labOrders;
+    const targetOrders = zipSourceOrders.filter((o) => {
       const isCompleted = o.status === "ACCEPTED" || o.status === "SUBMITTED_TO_CONSULTANT" || Boolean(o.resultsV1);
       const notArchived = !archivedOrderIds.includes(o.id);
       let matchesDate = true;
       if (selectedLogDate === "TODAY") matchesDate = o.requestDate === todayPKT;
       else if (selectedLogDate === "YESTERDAY") matchesDate = o.requestDate === yesterdayPKT;
+      else if (selectedLogDate === "MONTH") matchesDate = toPKTDateString(o.requestDate).slice(0, 7) === currentMonthPKT;
       else if (selectedLogDate !== "ALL") matchesDate = o.requestDate === selectedLogDate;
       return isCompleted && notArchived && matchesDate;
     });
@@ -1278,6 +1311,7 @@ export const LabPortal: React.FC<LabPortalProps> = ({
                 {([
                   ["TODAY", "Today"],
                   ["WEEK", "This Week"],
+                  ["MONTH", "This Month"],
                   ["ALL", "All Records"],
                 ] as const).map(([period, label]) => (
                   <button
@@ -1307,9 +1341,15 @@ export const LabPortal: React.FC<LabPortalProps> = ({
             <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
               <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Orders in View</div>
               <div className="mt-1 text-2xl font-black text-slate-900 dark:text-white">{visibleLabEarnings.length}</div>
-              <div className="mt-1 text-[10px] text-slate-400">{labEarningPeriod === "TODAY" ? "Today" : labEarningPeriod === "WEEK" ? "Current week" : "All recorded orders"}</div>
+              <div className="mt-1 text-[10px] text-slate-400">{labEarningPeriod === "TODAY" ? "Today" : labEarningPeriod === "WEEK" ? "Current week" : labEarningPeriod === "MONTH" ? "Current month" : "All recorded orders"}</div>
             </div>
           </div>
+
+          {labEarningPeriod === "MONTH" && monthlyLabOrdersError && (
+            <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+              {monthlyLabOrdersError}
+            </p>
+          )}
 
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <div className="flex flex-col gap-1 border-b border-slate-100 px-4 py-4 dark:border-slate-800 sm:flex-row sm:items-end sm:justify-between sm:px-6">
@@ -1323,7 +1363,9 @@ export const LabPortal: React.FC<LabPortalProps> = ({
             </div>
 
             {visibleLabEarnings.length === 0 ? (
-              <div className="px-4 py-12 text-center text-sm text-slate-500">No paid laboratory test orders in this period.</div>
+              <div className="px-4 py-12 text-center text-sm text-slate-500">
+                {labEarningPeriod === "MONTH" && isLoadingMonthlyLabOrders ? "Loading this month's lab orders..." : "No paid laboratory test orders in this period."}
+              </div>
             ) : (
               <>
                 <div className="hidden overflow-x-auto md:block">
@@ -1715,6 +1757,12 @@ export const LabPortal: React.FC<LabPortalProps> = ({
                   >
                     Yesterday
                   </button>
+                  <button
+                    onClick={() => setSelectedLogDate("MONTH")}
+                    className={`px-2.5 py-1 rounded-lg transition-all ${selectedLogDate === "MONTH" ? "bg-amber-500 text-slate-950 shadow-sm" : "text-slate-600 dark:text-slate-300 hover:bg-slate-200"}`}
+                  >
+                    This Month
+                  </button>
                 </div>
 
                 {/* Archive Toggle Button */}
@@ -1742,6 +1790,12 @@ export const LabPortal: React.FC<LabPortalProps> = ({
                 )}
               </div>
             </div>
+
+            {selectedLogDate === "MONTH" && monthlyLabOrdersError && (
+              <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+                {monthlyLabOrdersError}
+              </p>
+            )}
 
             {/* Table */}
             <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
@@ -1845,7 +1899,7 @@ export const LabPortal: React.FC<LabPortalProps> = ({
                   {filteredOrders.length === 0 && (
                     <tr>
                       <td colSpan={9} className="py-8 text-center text-slate-400 text-xs">
-                        {showArchivedTab ? "No archived reports found." : "No requisitions or lab reports found for the selected date filter."}
+                        {selectedLogDate === "MONTH" && isLoadingMonthlyLabOrders ? "Loading this month's lab orders..." : showArchivedTab ? "No archived reports found." : "No requisitions or lab reports found for the selected date filter."}
                       </td>
                     </tr>
                   )}

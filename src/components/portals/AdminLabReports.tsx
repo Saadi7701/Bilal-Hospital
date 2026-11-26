@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from "react";
-import { CalendarDays, Eye, FlaskConical, Printer, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { CalendarDays, Eye, FlaskConical, Printer, RefreshCw, Search, X } from "lucide-react";
 import { LabOrderRecord } from "../../lib/mockDataStore";
 import { formatPKTDateAndDay, getTodayPKTString, toPKTDateString } from "../../lib/dateUtils";
 import { getTemplateByCode } from "../../lib/labTemplateRegistry";
+import { LabOrderDeleteButton } from "./LabOrderDeleteButton";
 
 type ReportPeriod = "DAILY" | "WEEKLY" | "MONTHLY";
 
@@ -209,26 +210,11 @@ export const AdminLabReports: React.FC<AdminLabReportsProps> = ({ labOrders }) =
                       <button type="button" onClick={() => setSelectedOrder(order)} className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-brand-500">
                         <Eye className="h-3.5 w-3.5" /> {hasResult ? "View result" : "View order"}
                       </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (!window.confirm('Delete this lab order? This cannot be undone.')) return;
-                          try {
-                            const res = await fetch(`/api/lab-orders?id=${order.id}`, { method: 'DELETE' });
-                            if (res.ok) {
-                              void loadAllOrders();
-                            } else {
-                              alert('Failed to delete lab order');
-                            }
-                          } catch (e) {
-                            console.error('Delete failed:', e);
-                            alert('Error deleting order');
-                          }
-                        }}
+                      <LabOrderDeleteButton
+                        orderId={order.id}
+                        onDeleted={() => { void loadAllOrders(); }}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-2.5 py-2 text-[11px] font-bold text-white hover:bg-rose-500 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" /> Delete
-                      </button>
+                      />
                     </div>
                   </td>
                 </tr>

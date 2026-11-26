@@ -68,6 +68,7 @@ import { labTemplateEngine } from "../../lib/labTemplateEngine";
 import { labPdfReportGenerator } from "../../lib/pdfReportGenerator";
 import { formatPKTDateAndDay, toPKTDateString } from "../../lib/dateUtils";
 import { createPatientApi, fetchLabOrdersFromApi } from "../../lib/apiClient";
+import { LabOrderDeleteButton } from "./LabOrderDeleteButton";
 
   interface LabPortalProps {
     activeTab: string;
@@ -1679,26 +1680,14 @@ export const LabPortal: React.FC<LabPortalProps> = ({
                             >
                               <FlaskConical className="w-3.5 h-3.5" /> Confirm MRN & Enter Results
                             </button>
-                            <button
-                              onClick={async () => {
-                                if (!window.confirm('Delete this lab order? This cannot be undone.')) return;
-                                try {
-                                  const res = await fetch(`/api/lab-orders?id=${order.id}`, { method: 'DELETE' });
-                                  if (res.ok) {
-                                    if (onRefreshLabOrders) onRefreshLabOrders();
-                                    else window.location.reload();
-                                  } else {
-                                    alert('Failed to delete lab order');
-                                  }
-                                } catch (e) {
-                                  console.error('Delete failed:', e);
-                                  alert('Error deleting order');
-                                }
+                            <LabOrderDeleteButton
+                              orderId={order.id}
+                              onDeleted={() => {
+                                if (onRefreshLabOrders) onRefreshLabOrders();
+                                else window.location.reload();
                               }}
                               className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs inline-flex items-center gap-1 shadow-sm cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" /> Delete
-                            </button>
+                            />
                           </div>
                         </td>
                       </tr>
@@ -1872,26 +1861,14 @@ export const LabPortal: React.FC<LabPortalProps> = ({
                           >
                             Details
                           </button>
-                          <button
-                            onClick={async () => {
-                              if (!window.confirm('Delete this lab order? This cannot be undone.')) return;
-                              try {
-                                const res = await fetch(`/api/lab-orders?id=${order.id}`, { method: 'DELETE' });
-                                if (res.ok) {
-                                  if (onRefreshLabOrders) onRefreshLabOrders();
-                                  else window.location.reload();
-                                } else {
-                                  alert('Failed to delete lab order');
-                                }
-                              } catch (e) {
-                                console.error('Delete failed:', e);
-                                alert('Error deleting order');
-                              }
+                          <LabOrderDeleteButton
+                            orderId={order.id}
+                            onDeleted={() => {
+                              if (onRefreshLabOrders) onRefreshLabOrders();
+                              else window.location.reload();
                             }}
                             className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs inline-flex items-center gap-1 shadow-sm cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" /> Delete
-                          </button>
+                          />
                         </td>
                       </tr>
                     );

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { labRepository } from "@/repositories/LabRepository";
 import { cashRepository } from "@/repositories/CashRepository";
 import { getPKTDateRange, getPKTMonthRange } from "@/lib/dateUtils";
+import { doesLabDeletePasswordMatch } from "@/lib/labDeleteAuth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -189,6 +190,29 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
+    const configuredPassword = process.env.LAB_DELETE_PASSWORD;
+    if (!configuredPassword) {
+      return NextResponse.json(
+        { error: "Lab deletion password is not configured on the server." },
+        { status: 503 }
+      );
+    }
+
+    let submittedPassword: unknown;
+    try {
+      const body = await req.json();
+      submittedPassword = body?.password;
+    } catch {
+      return NextResponse.json({ error: "A deletion password is required." }, { status: 400 });
+    }
+    if (typeof submittedPassword !== "string" || !submittedPassword) {
+      return NextResponse.json({ error: "A deletion password is required." }, { status: 400 });
+    }
+
+    if (!doesLabDeletePasswordMatch(submittedPassword, configuredPassword)) {
+      return NextResponse.json({ error: "Incorrect deletion password." }, { status: 403 });
+    }
+
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
     if (!id) {

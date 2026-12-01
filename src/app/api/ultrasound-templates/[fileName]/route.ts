@@ -1,7 +1,6 @@
-import { readFile } from "fs/promises";
-import path from "path";
 import { NextResponse } from "next/server";
 import { DEFAULT_ULTRASOUND_TEMPLATES } from "@/lib/ultrasoundTemplateRegistry";
+import { createBlankUltrasoundWordTemplate } from "@/lib/ultrasoundWordTemplate";
 
 export const dynamic = "force-dynamic";
 
@@ -18,9 +17,7 @@ export async function GET(
   }
 
   try {
-    const file = await readFile(
-      path.join(process.cwd(), "ultrasound_templates", "sanitized", fileName)
-    );
+    const file = await createBlankUltrasoundWordTemplate(fileName);
     return new NextResponse(new Uint8Array(file), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

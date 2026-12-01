@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { DEFAULT_ULTRASOUND_TEMPLATES } from "@/lib/ultrasoundTemplateRegistry";
+import { getUltrasoundWordTemplateContent } from "@/lib/ultrasoundWordTemplate";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -30,7 +31,17 @@ export async function GET() {
       });
       records = await prisma.ultrasoundTemplate.findMany({ where: { isActive: true }, orderBy: [{ category: "asc" }, { name: "asc" }] });
     }
-    return NextResponse.json({ templates: records.map(mapTemplate) });
+    const templates = await Promise.all(records.map(async (record) => {
+      const template = mapTemplate(record);
+      if (!DEFAULT_ULTRASOUND_TEMPLATES.some((item) => item.sourceFileName === template.sourceFileName)) {
+        return template;
+      }
+      return {
+        ...template,
+        ...await getUltrasoundWordTemplateContent(template.sourceFileName),
+      };
+    }));
+    return NextResponse.json({ templates });
   } catch (error: any) {
     console.error("[Ultrasound Templates GET Error]:", error);
     return NextResponse.json({ error: `Failed to load ultrasound templates: ${error.message}` }, { status: 500 });
@@ -67,7 +78,16 @@ export async function POST(req: Request) {
         isActive: true,
       },
     });
-    return NextResponse.json({ template: mapTemplate(template) }, { status: 200 });
+    const mappedTemplate = mapTemplate(template);
+    if (DEFAULT_ULTRASOUND_TEMPLATES.some((item) => item.sourceFileName === mappedTemplate.sourceFileName)) {
+      return NextResponse.json({
+        template: {
+          ...mappedTemplate,
+          ...await getUltrasoundWordTemplateContent(mappedTemplate.sourceFileName),
+        },
+      }, { status: 200 });
+    }
+    return NextResponse.json({ template: mappedTemplate }, { status: 200 });
   } catch (error: any) {
     console.error("[Ultrasound Templates POST Error]:", error);
     return NextResponse.json({ error: `Failed to save ultrasound template: ${error.message}` }, { status: 500 });

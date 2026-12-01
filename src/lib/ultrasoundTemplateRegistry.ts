@@ -5,6 +5,10 @@ export interface UltrasoundTemplateDef {
   sourceFileName: string;
   description: string;
   sections: string[];
+  reportParagraphs?: Array<{ index: number; text: string }>;
+  impressionParagraphIndex?: number | null;
+  impressionPrefix?: string;
+  impressionText?: string;
 }
 
 const section = (name: string, ...items: string[]) => [name, ...items];

@@ -149,8 +149,37 @@ export const UltrasoundPortal: React.FC<Props> = ({
     try {
       saved = JSON.parse(selected.currentVersion > 1 ? selected.findingsV2 || "{}" : selected.findingsV1 || "{}").sections || {};
     } catch { /* old plain text */ }
-    setSections(Object.fromEntries(template.sections.map((title) => [title, saved[title] || ""])));
-    setImpression((selected.currentVersion > 1 ? selected.impressionV2 : selected.impressionV1) || "");
+    const reportParagraphs = template.reportParagraphs?.length
+      ? template.reportParagraphs
+      : template.sections.map((title, index) => ({ index, text: saved[title] || "" }));
+    const usedLegacyTitles = new Set<string>();
+    const findLegacyValue = (text: string) => {
+      let matchTitle = "";
+      let matchScore = 0;
+      for (const title of template.sections) {
+        if (usedLegacyTitles.has(title)) continue;
+        const score = title.toLowerCase().split(/[^a-z0-9]+/)
+          .filter((word) => word.length > 3 && text.toLowerCase().includes(word)).length;
+        if (score > matchScore && saved[title] !== undefined) {
+          matchTitle = title;
+          matchScore = score;
+        }
+      }
+      if (!matchTitle) return undefined;
+      usedLegacyTitles.add(matchTitle);
+      return saved[matchTitle];
+    };
+    setSections(Object.fromEntries(
+      reportParagraphs.map((paragraph) => [
+        String(paragraph.index),
+        saved[String(paragraph.index)] ?? findLegacyValue(paragraph.text) ?? paragraph.text,
+      ])
+    ));
+    setImpression(
+      (selected.currentVersion > 1 ? selected.impressionV2 : selected.impressionV1)
+      || template.impressionText
+      || ""
+    );
     setError("");
   }, [selected?.id, selected?.currentVersion, templates]);
 
@@ -218,6 +247,58 @@ export const UltrasoundPortal: React.FC<Props> = ({
     if (!response.ok) { setTemplateSaveError(data.error || "Could not save this template."); return; }
     setTemplates((current) => [...current.filter((t) => t.code !== data.template.code), data.template]);
     setTemplateEditorOpen(false);
+  };
+
+  const requestWordReport = async (
+    order: UltrasoundOrderRecord,
+    reportTemplate: UltrasoundTemplateDef,
+    reportParagraphs: Record<string, string>,
+    reportImpression: string
+  ) => {
+    const response = await fetch("/api/ultrasound-reports/word", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ultrasoundOrderId: order.id,
+        templateCode: reportTemplate.code,
+        sourceFileName: reportTemplate.sourceFileName,
+        paragraphs: reportParagraphs,
+        impression: reportImpression,
+      }),
+    });
+    if (!response.ok) {
+      const data = await response.json();
+      throw new Error(data.error || "Could not generate the Word report.");
+    }
+
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const encodedName = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+    const fileName = encodedName ? decodeURIComponent(encodedName) : "ultrasound-report.docx";
+    const fileUrl = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = fileUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
+  };
+
+  const downloadWordReport = async (
+    order: UltrasoundOrderRecord,
+    reportTemplate: UltrasoundTemplateDef,
+    reportParagraphs: Record<string, string>,
+    reportImpression: string
+  ) => {
+    setSaving(true);
+    setError("");
+    try {
+      await requestWordReport(order, reportTemplate, reportParagraphs, reportImpression);
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : "Could not generate the Word report.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const createOrder = async () => {
@@ -360,8 +441,6 @@ ${body}
       setError("Enter findings and a diagnostic impression before saving.");
       return;
     }
-    // Open print window early (before async) so browsers don't block it as a popup
-    const printWindow = window.open("", "_blank", "width=900,height=700");
     setSaving(true);
     setError("");
     try {
@@ -378,10 +457,13 @@ ${body}
 
       // Update the local selected order status so the "Print report" button appears instantly
       const updatedOrder: UltrasoundOrderRecord = { ...selected, status: "SUBMITTED_TO_CONSULTANT", currentVersion: data.versionNumber };
-      printReport(updatedOrder, template, sections, impression, printWindow);
+      if (DEFAULT_ULTRASOUND_TEMPLATES.some((item) => item.code === template.code)) {
+        await requestWordReport(updatedOrder, template, sections, impression);
+      } else {
+        printReport(updatedOrder, template, sections, impression);
+      }
       setSelected(null);
     } catch (reason: any) {
-      if (printWindow && !printWindow.closed) printWindow.close();
       setError(reason.message || "Report could not be saved.");
     } finally {
       setSaving(false);
@@ -773,35 +855,57 @@ ${body}
 
             {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-700">{error}</p>}
 
-            {/* Template sections */}
-            {template.sections.map((title) => (
-              <label key={title} className="block font-bold">
-                {title}
-                <textarea
-                  rows={title.includes("IMPRESSION") ? 2 : 3}
-                  value={sections[title] || ""}
-                  onChange={(e) => setSections((current) => ({ ...current, [title]: e.target.value }))}
-                  className="mt-1 w-full rounded-lg border p-2 font-normal dark:bg-slate-800"
-                />
-              </label>
-            ))}
+            {/* Word template paragraphs */}
+            {template.reportParagraphs?.length ? (
+              template.reportParagraphs.map((paragraph, index) => (
+                <label key={paragraph.index} className="block font-bold">
+                  Template paragraph {index + 1}
+                  <textarea
+                    rows={Math.min(8, Math.max(2, Math.ceil(paragraph.text.length / 90)))}
+                    value={sections[String(paragraph.index)] || ""}
+                    onChange={(e) => setSections((current) => ({ ...current, [String(paragraph.index)]: e.target.value }))}
+                    className="mt-1 w-full rounded-lg border p-2 font-normal dark:bg-slate-800"
+                  />
+                </label>
+              ))
+            ) : (
+              template.sections.map((title) => (
+                <label key={title} className="block font-bold">
+                  {title}
+                  <textarea
+                    rows={title.includes("IMPRESSION") ? 2 : 3}
+                    value={sections[title] || ""}
+                    onChange={(e) => setSections((current) => ({ ...current, [title]: e.target.value }))}
+                    className="mt-1 w-full rounded-lg border p-2 font-normal dark:bg-slate-800"
+                  />
+                </label>
+              ))
+            )}
 
             {/* Impression */}
             <label className="block font-bold">
               Diagnostic impression *
               <textarea required rows={2} value={impression} onChange={(e) => setImpression(e.target.value)} className="mt-1 w-full rounded-lg border p-2 dark:bg-slate-800" />
             </label>
+            <p className="text-[11px] text-slate-500">The generated Word report keeps this template’s original layout. Open the downloaded file in Word to print.</p>
 
             <div className="flex justify-end gap-2 border-t pt-3">
               <button type="button" onClick={() => setSelected(null)} className="rounded-lg border px-4 py-2">Close</button>
               {!["SUBMITTED_TO_CONSULTANT", "ACCEPTED"].includes(selected.status) && (
                 <button disabled={saving} className="rounded-lg bg-rose-600 px-4 py-2 font-bold text-white hover:bg-rose-500">
-                  {saving ? "Saving…" : "Save report & print"}
+                  {saving ? "Saving…" : "Save report & download Word"}
                 </button>
               )}
               {["SUBMITTED_TO_CONSULTANT", "ACCEPTED"].includes(selected.status) && (
-                <button type="button" onClick={() => printReport(selected, template, sections, impression)} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 font-bold text-white hover:bg-emerald-500">
-                  <Printer className="h-4 w-4" /> Print report
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => DEFAULT_ULTRASOUND_TEMPLATES.some((item) => item.code === template.code)
+                    ? downloadWordReport(selected, template, sections, impression)
+                    : printReport(selected, template, sections, impression)}
+                  className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 font-bold text-white hover:bg-emerald-500"
+                >
+                  <Printer className="h-4 w-4" /> Download Word for printing
                 </button>
               )}
             </div>

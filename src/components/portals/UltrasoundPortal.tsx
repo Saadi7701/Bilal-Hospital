@@ -73,6 +73,7 @@ export const UltrasoundPortal: React.FC<Props> = ({
   const [templateDescription, setTemplateDescription] = useState("");
   const [templateSectionsText, setTemplateSectionsText] = useState("");
   const [templateSaveError, setTemplateSaveError] = useState("");
+  const [templateLoadError, setTemplateLoadError] = useState("");
   const [financeExpenses, setFinanceExpenses] = useState<CashTransactionRecord[]>([]);
   const [dailyCashTransactions, setDailyCashTransactions] = useState<CashTransactionRecord[]>([]);
   const [isLoadingFinance, setIsLoadingFinance] = useState(false);
@@ -100,9 +101,14 @@ export const UltrasoundPortal: React.FC<Props> = ({
 
   useEffect(() => {
     fetch("/api/ultrasound-templates", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((data) => { if (Array.isArray(data.templates) && data.templates.length) setTemplates(data.templates); })
-      .catch(() => undefined);
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not load ultrasound templates.");
+        if (Array.isArray(data.templates) && data.templates.length) setTemplates(data.templates);
+      })
+      .catch((reason: unknown) =>
+        setTemplateLoadError(reason instanceof Error ? reason.message : "Could not load ultrasound templates.")
+      );
   }, []);
 
   useEffect(() => {
@@ -568,10 +574,11 @@ ${body}
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-black">Ultrasound Test Catalog ({templates.length})</h3>
-              <p className="text-xs text-slate-500">Report formats mapped from documents in ultrasound_templates folder.</p>
+              <p className="text-xs text-slate-500">Choose a format, then enter findings in its editable report fields.</p>
             </div>
             <button onClick={() => openTemplateEditor()} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500">Add template</button>
           </div>
+          {templateLoadError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700">Saved template settings could not be loaded: {templateLoadError}</p>}
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {templates.map((item) => (
               <article key={item.code} className="rounded-xl border p-4 dark:border-slate-700">
@@ -584,6 +591,14 @@ ${body}
                   <button onClick={() => startNew(item)} className="flex-1 rounded-lg bg-rose-600 py-2 text-xs font-bold text-white hover:bg-rose-500">New patient / exam</button>
                   <button onClick={() => openTemplateEditor(item)} className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold dark:bg-slate-700">Edit</button>
                 </div>
+                {DEFAULT_ULTRASOUND_TEMPLATES.some((source) => source.sourceFileName === item.sourceFileName) && (
+                  <a
+                    href={`/api/ultrasound-templates/${encodeURIComponent(item.sourceFileName)}`}
+                    className="mt-2 block rounded-lg border px-3 py-2 text-center text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    Download blank Word template
+                  </a>
+                )}
               </article>
             ))}
           </div>
@@ -739,6 +754,14 @@ ${body}
       {selected && template && (
         <Modal isOpen onClose={() => setSelected(null)} title={`Ultrasound report · ${template.name}`} subtitle={`${selected.patientName} · MRN ${selected.mrNumber} · ${selected.orderNumber}`} maxWidth="4xl">
           <form onSubmit={submitReport} className="max-h-[78vh] space-y-3 overflow-auto text-xs">
+            {DEFAULT_ULTRASOUND_TEMPLATES.some((source) => source.sourceFileName === template.sourceFileName) && (
+              <a
+                href={`/api/ultrasound-templates/${encodeURIComponent(template.sourceFileName)}`}
+                className="inline-flex rounded-lg border px-3 py-2 font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                Download blank Word template
+              </a>
+            )}
 
             {/* Patient summary */}
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-4 sm:grid-cols-4 dark:bg-slate-800 border">

@@ -10,9 +10,9 @@ export async function POST(request: Request) {
     const body = await request.json();
     const orderId = String(body.ultrasoundOrderId || body.orderId || "").trim();
     const impression = String(body.impression || "").trim();
-    if (!orderId || !impression) {
+    if (!orderId) {
       return NextResponse.json(
-        { error: "Ultrasound order and impression are required." },
+        { error: "Ultrasound order is required." },
         { status: 400 }
       );
     }

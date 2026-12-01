@@ -21,6 +21,11 @@ async function run() {
     const sourceXml = await sourceZip.file("word/document.xml")!.async("text");
     const content = await getUltrasoundWordTemplateContent(template.sourceFileName);
 
+    assert.equal(
+      content.documentParagraphCount,
+      (sourceXml.match(/<w:p\b/g) || []).length,
+      `${template.code} reports the complete Word paragraph count`
+    );
     assert.ok(sourceXml.includes("{{PATIENT_NAME}}"), `${template.code} has a patient-name placeholder`);
     assert.match(sourceXml, /\{\{REPORT_DATE(?:_DOT|_DASH)?\}\}/, `${template.code} has a report-date placeholder`);
     assert.ok(content.reportParagraphs.length > 0, `${template.code} exposes editable report paragraphs`);

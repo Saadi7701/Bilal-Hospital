@@ -8,6 +8,7 @@ export interface UltrasoundWordParagraph {
 }
 
 export interface UltrasoundWordTemplateContent {
+  documentParagraphCount: number;
   reportParagraphs: UltrasoundWordParagraph[];
   impressionParagraphIndex: number | null;
   impressionPrefix: string;
@@ -27,6 +28,8 @@ const encodeXml = (value: string) =>
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
+
+const WORD_PARAGRAPH_PATTERN = /<w:p\b[^>]*\/>|<w:p\b[^>]*>[\s\S]*?<\/w:p>/g;
 
 function getParagraphText(paragraph: string): string {
   return paragraph
@@ -51,7 +54,7 @@ async function getDocumentXml(zip: JSZip): Promise<string> {
 }
 
 function inspectParagraphs(documentXml: string) {
-  return [...documentXml.matchAll(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g)].map((match, index) => ({
+  return [...documentXml.matchAll(WORD_PARAGRAPH_PATTERN)].map((match, index) => ({
     index,
     xml: match[0],
     text: getParagraphText(match[0]),
@@ -97,6 +100,7 @@ export async function getUltrasoundWordTemplateContent(
   }
 
   return {
+    documentParagraphCount: paragraphs.length,
     reportParagraphs: contentParagraphs.filter(
       (paragraph) => paragraph.index !== impressionParagraphIndex
     ),
@@ -152,7 +156,7 @@ export async function createBlankUltrasoundWordTemplate(fileName: string): Promi
   const zip = await loadWordTemplate(fileName);
   const xml = await getDocumentXml(zip);
   const blankXml = xml.replace(
-    /<w:p\b[^>]*>[\s\S]*?<\/w:p>/g,
+    WORD_PARAGRAPH_PATTERN,
     (paragraph) => paragraph.replace(
       /\{\{(?:PATIENT_NAME|PATIENT_AGE|PATIENT_ID|PATIENT_GENDER|REPORT_DATE(?:_DOT|_DASH)?|REFERRED_BY)\}\}/g,
       "________________"
@@ -190,7 +194,7 @@ export async function generateUltrasoundWordReport(input: {
     );
   }
 
-  const documentXml = originalXml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g, (paragraph) => {
+  const documentXml = originalXml.replace(WORD_PARAGRAPH_PATTERN, (paragraph) => {
     const currentIndex = paragraphIndex++;
     const text = getParagraphText(paragraph);
     if (isPatientDetailsParagraph(text)) {

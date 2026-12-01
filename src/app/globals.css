@@ -13,6 +13,15 @@ body {
   overflow-x: hidden;
 }
 
+.ultrasound-word-editable {
+  cursor: text;
+}
+
+.ultrasound-word-editable:focus {
+  outline: 1px dashed #64748b;
+  outline-offset: 2px;
+}
+
 /* Custom Animations */
 @keyframes fadeIn {
   from {

@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Clock, DollarSign, FileText, Plus, Printer, Radio, Receipt, Search, TrendingDown, TrendingUp } from "lucide-react";
 import { StatCard } from "../ui/StatCard";
 import { Badge } from "../ui/Badge";
@@ -8,6 +8,7 @@ import { CashTransactionRecord, PatientRecord, UltrasoundOrderRecord } from "../
 import { createPatientApi } from "../../lib/apiClient";
 import { DEFAULT_ULTRASOUND_TEMPLATES, UltrasoundTemplateDef } from "../../lib/ultrasoundTemplateRegistry";
 import { toPKTDateString } from "../../lib/dateUtils";
+import { UltrasoundWordPreview } from "./UltrasoundWordPreview";
 
 interface Props {
   activeTab: string;
@@ -64,6 +65,8 @@ export const UltrasoundPortal: React.FC<Props> = ({
   const [showNew, setShowNew] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [reportEditorReadyKey, setReportEditorReadyKey] = useState("");
+  const [wordPreviewReady, setWordPreviewReady] = useState(false);
   const [query, setQuery] = useState("");
   const [templateEditorOpen, setTemplateEditorOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<UltrasoundTemplateDef | null>(null);
@@ -142,9 +145,20 @@ export const UltrasoundPortal: React.FC<Props> = ({
   const template = templates.find((t) => t.code === selected?.templateCode)
     || templates.find((t) => t.name === selected?.requestedExam)
     || templates[0];
+  const isDefaultWordTemplate = !!selected && DEFAULT_ULTRASOUND_TEMPLATES.some(
+    (item) => item.code === template?.code
+  );
+  const reportEditorKey = selected && template
+    ? `${selected.id}:${selected.currentVersion}:${template.code}:${template.sourceFileName}`
+    : "";
 
   useEffect(() => {
-    if (!selected || !template) return;
+    if (!selected || !template) {
+      setReportEditorReadyKey("");
+      setWordPreviewReady(false);
+      return;
+    }
+    setWordPreviewReady(false);
     let saved: Record<string, string> = {};
     try {
       saved = JSON.parse(selected.currentVersion > 1 ? selected.findingsV2 || "{}" : selected.findingsV1 || "{}").sections || {};
@@ -181,7 +195,13 @@ export const UltrasoundPortal: React.FC<Props> = ({
       || ""
     );
     setError("");
+    setReportEditorReadyKey(`${selected.id}:${selected.currentVersion}:${template.code}:${template.sourceFileName}`);
   }, [selected?.id, selected?.currentVersion, templates]);
+
+  const handleWordParagraphChange = useCallback((index: number, value: string) => {
+    setSections((current) => ({ ...current, [String(index)]: value }));
+  }, []);
+  const handleWordImpressionChange = useCallback((value: string) => setImpression(value), []);
 
   const searchedPatients = useMemo(
     () =>
@@ -247,58 +267,6 @@ export const UltrasoundPortal: React.FC<Props> = ({
     if (!response.ok) { setTemplateSaveError(data.error || "Could not save this template."); return; }
     setTemplates((current) => [...current.filter((t) => t.code !== data.template.code), data.template]);
     setTemplateEditorOpen(false);
-  };
-
-  const requestWordReport = async (
-    order: UltrasoundOrderRecord,
-    reportTemplate: UltrasoundTemplateDef,
-    reportParagraphs: Record<string, string>,
-    reportImpression: string
-  ) => {
-    const response = await fetch("/api/ultrasound-reports/word", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ultrasoundOrderId: order.id,
-        templateCode: reportTemplate.code,
-        sourceFileName: reportTemplate.sourceFileName,
-        paragraphs: reportParagraphs,
-        impression: reportImpression,
-      }),
-    });
-    if (!response.ok) {
-      const data = await response.json();
-      throw new Error(data.error || "Could not generate the Word report.");
-    }
-
-    const disposition = response.headers.get("Content-Disposition") || "";
-    const encodedName = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-    const fileName = encodedName ? decodeURIComponent(encodedName) : "ultrasound-report.docx";
-    const fileUrl = URL.createObjectURL(await response.blob());
-    const link = document.createElement("a");
-    link.href = fileUrl;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
-  };
-
-  const downloadWordReport = async (
-    order: UltrasoundOrderRecord,
-    reportTemplate: UltrasoundTemplateDef,
-    reportParagraphs: Record<string, string>,
-    reportImpression: string
-  ) => {
-    setSaving(true);
-    setError("");
-    try {
-      await requestWordReport(order, reportTemplate, reportParagraphs, reportImpression);
-    } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : "Could not generate the Word report.");
-    } finally {
-      setSaving(false);
-    }
   };
 
   const createOrder = async () => {
@@ -455,14 +423,22 @@ ${body}
       // Notify parent so the order list refreshes
       await onSubmitUltrasoundResult(selected.id, JSON.stringify({ sections }), impression);
 
-      // Update the local selected order status so the "Print report" button appears instantly
-      const updatedOrder: UltrasoundOrderRecord = { ...selected, status: "SUBMITTED_TO_CONSULTANT", currentVersion: data.versionNumber };
-      if (DEFAULT_ULTRASOUND_TEMPLATES.some((item) => item.code === template.code)) {
-        await requestWordReport(updatedOrder, template, sections, impression);
+      const savedSections = JSON.stringify({ sections });
+      const updatedOrder: UltrasoundOrderRecord = {
+        ...selected,
+        status: "SUBMITTED_TO_CONSULTANT",
+        currentVersion: data.versionNumber,
+        findingsV1: data.versionNumber > 1 ? selected.findingsV1 : savedSections,
+        findingsV2: data.versionNumber > 1 ? savedSections : selected.findingsV2,
+        impressionV1: data.versionNumber > 1 ? selected.impressionV1 : impression,
+        impressionV2: data.versionNumber > 1 ? impression : selected.impressionV2,
+      };
+      if (isDefaultWordTemplate) {
+        setSelected(updatedOrder);
       } else {
         printReport(updatedOrder, template, sections, impression);
+        setSelected(null);
       }
-      setSelected(null);
     } catch (reason: any) {
       setError(reason.message || "Report could not be saved.");
     } finally {
@@ -656,7 +632,7 @@ ${body}
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-black">Ultrasound Test Catalog ({templates.length})</h3>
-              <p className="text-xs text-slate-500">Choose a format, then enter findings in its editable report fields.</p>
+              <p className="text-xs text-slate-500">Choose a format, then edit findings directly in its original Word layout.</p>
             </div>
             <button onClick={() => openTemplateEditor()} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500">Add template</button>
           </div>
@@ -673,14 +649,6 @@ ${body}
                   <button onClick={() => startNew(item)} className="flex-1 rounded-lg bg-rose-600 py-2 text-xs font-bold text-white hover:bg-rose-500">New patient / exam</button>
                   <button onClick={() => openTemplateEditor(item)} className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold dark:bg-slate-700">Edit</button>
                 </div>
-                {DEFAULT_ULTRASOUND_TEMPLATES.some((source) => source.sourceFileName === item.sourceFileName) && (
-                  <a
-                    href={`/api/ultrasound-templates/${encodeURIComponent(item.sourceFileName)}`}
-                    className="mt-2 block rounded-lg border px-3 py-2 text-center text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
-                  >
-                    Download blank Word template
-                  </a>
-                )}
               </article>
             ))}
           </div>
@@ -836,76 +804,68 @@ ${body}
       {selected && template && (
         <Modal isOpen onClose={() => setSelected(null)} title={`Ultrasound report · ${template.name}`} subtitle={`${selected.patientName} · MRN ${selected.mrNumber} · ${selected.orderNumber}`} maxWidth="4xl">
           <form onSubmit={submitReport} className="max-h-[78vh] space-y-3 overflow-auto text-xs">
-            {DEFAULT_ULTRASOUND_TEMPLATES.some((source) => source.sourceFileName === template.sourceFileName) && (
-              <a
-                href={`/api/ultrasound-templates/${encodeURIComponent(template.sourceFileName)}`}
-                className="inline-flex rounded-lg border px-3 py-2 font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                Download blank Word template
-              </a>
-            )}
-
             {/* Patient summary */}
-            <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-4 sm:grid-cols-4 dark:bg-slate-800 border">
-              <span><b className="block text-slate-500 uppercase text-[10px]">Patient</b>{selected.patientName}</span>
-              <span><b className="block text-slate-500 uppercase text-[10px]">MRN</b><span className="font-mono font-bold text-amber-600">{selected.mrNumber}</span></span>
-              <span><b className="block text-slate-500 uppercase text-[10px]">Age / Gender</b>{selected.age || "—"} / {selected.gender || "—"}</span>
-              <span><b className="block text-slate-500 uppercase text-[10px]">Referred by</b>{selected.consultantName}</span>
-            </div>
+            {!isDefaultWordTemplate && (
+              <div className="grid grid-cols-2 gap-2 rounded-xl border bg-slate-50 p-4 sm:grid-cols-4 dark:bg-slate-800">
+                <span><b className="block text-slate-500 uppercase text-[10px]">Patient</b>{selected.patientName}</span>
+                <span><b className="block text-slate-500 uppercase text-[10px]">MRN</b><span className="font-mono font-bold text-amber-600">{selected.mrNumber}</span></span>
+                <span><b className="block text-slate-500 uppercase text-[10px]">Age / Gender</b>{selected.age || "—"} / {selected.gender || "—"}</span>
+                <span><b className="block text-slate-500 uppercase text-[10px]">Referred by</b>{selected.consultantName}</span>
+              </div>
+            )}
 
             {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-700">{error}</p>}
 
-            {/* Word template paragraphs */}
-            {template.reportParagraphs?.length ? (
-              template.reportParagraphs.map((paragraph, index) => (
-                <label key={paragraph.index} className="block font-bold">
-                  Template paragraph {index + 1}
-                  <textarea
-                    rows={Math.min(8, Math.max(2, Math.ceil(paragraph.text.length / 90)))}
-                    value={sections[String(paragraph.index)] || ""}
-                    onChange={(e) => setSections((current) => ({ ...current, [String(paragraph.index)]: e.target.value }))}
-                    className="mt-1 w-full rounded-lg border p-2 font-normal dark:bg-slate-800"
-                  />
-                </label>
-              ))
+            {isDefaultWordTemplate ? (
+              template.reportParagraphs?.length && reportEditorReadyKey === reportEditorKey ? (
+                <UltrasoundWordPreview
+                  key={reportEditorKey}
+                  order={selected}
+                  template={template}
+                  sections={sections}
+                  impression={impression}
+                  onParagraphChange={handleWordParagraphChange}
+                  onImpressionChange={handleWordImpressionChange}
+                  onReadyChange={setWordPreviewReady}
+                />
+              ) : (
+                <p className="py-8 text-center text-slate-500">Loading the original Word template…</p>
+              )
             ) : (
-              template.sections.map((title) => (
-                <label key={title} className="block font-bold">
-                  {title}
-                  <textarea
-                    rows={title.includes("IMPRESSION") ? 2 : 3}
-                    value={sections[title] || ""}
-                    onChange={(e) => setSections((current) => ({ ...current, [title]: e.target.value }))}
-                    className="mt-1 w-full rounded-lg border p-2 font-normal dark:bg-slate-800"
-                  />
+              <>
+                {template.sections.map((title) => (
+                  <label key={title} className="block font-bold">
+                    {title}
+                    <textarea
+                      rows={title.includes("IMPRESSION") ? 2 : 3}
+                      value={sections[title] || ""}
+                      onChange={(e) => setSections((current) => ({ ...current, [title]: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border p-2 font-normal dark:bg-slate-800"
+                    />
+                  </label>
+                ))}
+                <label className="block font-bold">
+                  Diagnostic impression *
+                  <textarea required rows={2} value={impression} onChange={(e) => setImpression(e.target.value)} className="mt-1 w-full rounded-lg border p-2 dark:bg-slate-800" />
                 </label>
-              ))
+              </>
             )}
-
-            {/* Impression */}
-            <label className="block font-bold">
-              Diagnostic impression *
-              <textarea required rows={2} value={impression} onChange={(e) => setImpression(e.target.value)} className="mt-1 w-full rounded-lg border p-2 dark:bg-slate-800" />
-            </label>
-            <p className="text-[11px] text-slate-500">The generated Word report keeps this template’s original layout. Open the downloaded file in Word to print.</p>
 
             <div className="flex justify-end gap-2 border-t pt-3">
               <button type="button" onClick={() => setSelected(null)} className="rounded-lg border px-4 py-2">Close</button>
               {!["SUBMITTED_TO_CONSULTANT", "ACCEPTED"].includes(selected.status) && (
-                <button disabled={saving} className="rounded-lg bg-rose-600 px-4 py-2 font-bold text-white hover:bg-rose-500">
-                  {saving ? "Saving…" : "Save report & download Word"}
+                <button disabled={saving || (isDefaultWordTemplate && !wordPreviewReady)} className="rounded-lg bg-rose-600 px-4 py-2 font-bold text-white hover:bg-rose-500 disabled:opacity-50">
+                  {saving ? "Saving…" : "Save report"}
                 </button>
               )}
-              {["SUBMITTED_TO_CONSULTANT", "ACCEPTED"].includes(selected.status) && (
+              {!isDefaultWordTemplate && ["SUBMITTED_TO_CONSULTANT", "ACCEPTED"].includes(selected.status) && (
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => DEFAULT_ULTRASOUND_TEMPLATES.some((item) => item.code === template.code)
-                    ? downloadWordReport(selected, template, sections, impression)
-                    : printReport(selected, template, sections, impression)}
+                  onClick={() => printReport(selected, template, sections, impression)}
                   className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 font-bold text-white hover:bg-emerald-500"
                 >
-                  <Printer className="h-4 w-4" /> Download Word for printing
+                  <Printer className="h-4 w-4" /> Print report
                 </button>
               )}
             </div>

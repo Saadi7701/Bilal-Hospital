@@ -26,6 +26,7 @@
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
+    "docx-preview": "^0.4.1",
     "dotenv": "^17.4.2",
     "framer-motion": "^11.11.9",
     "jspdf": "^4.2.1",

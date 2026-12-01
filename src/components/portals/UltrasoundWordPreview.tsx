@@ -179,10 +179,9 @@ export const UltrasoundWordPreview: React.FC<Props> = ({
         section.ultrasound-word{margin:0 auto!important;box-shadow:none!important}
         .ultrasound-word-editable{outline:none!important}
         @media print{
-          @page{margin:0}
+          @page{size:A4;margin:0}
           .ultrasound-word-wrapper{padding:0!important}
-          section.ultrasound-word{break-after:page;page-break-after:always}
-          section.ultrasound-word:last-child{break-after:auto;page-break-after:auto}
+          section.ultrasound-word{break-after:auto!important;page-break-after:auto!important}
         }
       </style></head><body>${bodyRef.current.innerHTML}</body></html>`;
     printWindow.document.open();

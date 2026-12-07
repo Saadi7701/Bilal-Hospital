@@ -140,6 +140,18 @@ body {
   content: none !important;
 }
 
+.ultrasound-word-preview section.ultrasound-word article p.ultrasound-word-point,
+.ultrasound-word-preview section.ultrasound-word article p.ultrasound-word-impression {
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+  padding: 0.7rem 0.9rem !important;
+  text-indent: 0 !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  hyphens: none !important;
+}
+
 .ultrasound-word-patient-details {
   display: none !important;
 }
@@ -157,8 +169,8 @@ body {
     padding: 0 !important;
   }
 
-  .ultrasound-word-preview .ultrasound-word-point,
-  .ultrasound-word-preview .ultrasound-word-impression {
+  .ultrasound-word-preview section.ultrasound-word article p.ultrasound-word-point,
+  .ultrasound-word-preview section.ultrasound-word article p.ultrasound-word-impression {
     padding: 0.55rem 0.65rem !important;
     margin: 0.5rem 0 !important;
   }

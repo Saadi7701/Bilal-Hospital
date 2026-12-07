@@ -55,7 +55,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           { id: "admin_lab_reports", label: "Lab Tests & Reports", icon: FlaskConical },
           { id: "lab_queue", label: "Pending Lab Orders", icon: TestTube },
           { id: "tests_list", label: "Test's List", icon: FlaskConical },
-          { id: "medical_fitness", label: "Medical Fitness Certificate", icon: ClipboardCheck },
           { id: "lab_earning", label: "Lab Earning", icon: DollarSign },
           { id: "lab_expenses", label: "Lab Expense", icon: Receipt },
           { id: "users_rbac", label: "User Roles & Staff Passwords", icon: ShieldCheck },
@@ -85,6 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         return [
           { id: "lab_queue", label: "Pending Lab Orders", icon: TestTube },
           { id: "tests_list", label: "Test's List", icon: FlaskConical },
+          { id: "medical_fitness", label: "Medical Fitness Certificate", icon: ClipboardCheck },
           { id: "lab_earning", label: "Lab Earning", icon: DollarSign },
           { id: "lab_expenses", label: "Lab Expense", icon: Receipt },
           { id: "version_history", label: "Report Version History", icon: History },

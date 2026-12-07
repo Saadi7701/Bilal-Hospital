@@ -570,6 +570,21 @@ export const DEFAULT_LAB_TEMPLATES: LabTemplateDef[] = [
     ],
   },
   {
+    code: "VDRL",
+    name: "VDRL (Syphilis Screening)",
+    fullForm: "Venereal Disease Research Laboratory Nontreponemal Screening Test",
+    category: "Serology",
+    sampleType: "Serum",
+    description: "Nontreponemal screening assay for syphilis; reactive results require treponemal confirmation.",
+    sections: ["VDRL Syphilis Screening"],
+    interpretationNotes: "A reactive nontreponemal result requires a treponemal-specific confirmatory test. Report reactive VDRL titers quantitatively. Source: CDC STI Treatment Guidelines, Syphilis (cdc.gov/std/treatment-guidelines/syphilis.htm).",
+    parameters: [
+      { parameterId: "vdrl_result", name: "VDRL Qualitative Result", section: "VDRL Syphilis Screening", inputType: "SELECT", options: ["Non-reactive", "Reactive"], displayOrder: 1, isRequired: true },
+      { parameterId: "vdrl_titer", name: "VDRL Titer", section: "VDRL Syphilis Screening", unit: "Dilution", inputType: "TEXT", displayOrder: 2 },
+      { parameterId: "treponemal_confirmation", name: "Treponemal Confirmatory Test", section: "VDRL Syphilis Screening", inputType: "SELECT", options: ["Not performed", "Non-reactive", "Reactive"], displayOrder: 3 },
+    ],
+  },
+  {
     code: "MP",
     name: "Malarial Parasite (MP)",
     fullForm: "Malarial Parasite Thin/Thick Blood Smear & Rapid ICT Card Assay",

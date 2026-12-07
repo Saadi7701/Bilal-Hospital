@@ -69,6 +69,7 @@ import { labPdfReportGenerator } from "../../lib/pdfReportGenerator";
 import { formatPKTDateAndDay, toPKTDateString } from "../../lib/dateUtils";
 import { createPatientApi, fetchLabOrdersFromApi } from "../../lib/apiClient";
 import { LabOrderDeleteButton } from "./LabOrderDeleteButton";
+import { MedicalFitnessCertificate } from "./MedicalFitnessCertificate";
 
   interface LabPortalProps {
     activeTab: string;
@@ -992,6 +993,7 @@ export const LabPortal: React.FC<LabPortalProps> = ({
   const isQueueTab = activeTab === "lab_queue" || activeTab === "orders" || activeTab === "overview";
   const isResultEntryTab = activeTab === "result_entry";
   const isTestsListTab = activeTab === "tests_list";
+  const isMedicalFitnessTab = activeTab === "medical_fitness";
   const isLabExpensesTab = activeTab === "lab_expenses";
   const isLabEarningTab = activeTab === "lab_earning";
   const isVersionHistoryTab = activeTab === "version_history";
@@ -1440,7 +1442,7 @@ export const LabPortal: React.FC<LabPortalProps> = ({
       )}
 
       {/* TOP HEADER BANNER WITH "+ CREATE NEW" BUTTON */}
-      {!isLabExpensesTab && !isLabEarningTab && <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-slate-950 via-amber-950 to-slate-900 p-6 rounded-2xl border border-amber-800/40 shadow-xl text-white">
+      {!isLabExpensesTab && !isLabEarningTab && !isMedicalFitnessTab && <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-slate-950 via-amber-950 to-slate-900 p-6 rounded-2xl border border-amber-800/40 shadow-xl text-white">
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-amber-400 text-xs font-bold uppercase tracking-wider">
             <TestTube className="w-4 h-4" />
@@ -1479,7 +1481,7 @@ export const LabPortal: React.FC<LabPortalProps> = ({
       </div>}
 
       {/* METRIC CARDS */}
-      {!isLabExpensesTab && !isLabEarningTab && <>
+      {!isLabExpensesTab && !isLabEarningTab && !isMedicalFitnessTab && <>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           title="Total Requisitions"
@@ -2079,6 +2081,13 @@ export const LabPortal: React.FC<LabPortalProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {isMedicalFitnessTab && (
+        <MedicalFitnessCertificate
+          patients={patients}
+          templates={allCatalogTemplates}
+        />
       )}
 
       {/* VIEW 3: REVISION NOTICES TAB */}

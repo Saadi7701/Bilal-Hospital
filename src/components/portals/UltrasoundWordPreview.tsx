@@ -83,10 +83,44 @@ export const UltrasoundWordPreview: React.FC<Props> = ({
           throw new Error("The Word preview could not match this template's report lines.");
         }
 
+        const patientDetailElements: HTMLElement[] = [];
         for (const index of template.patientDetailsParagraphIndices || []) {
           const element = paragraphs[index];
           if (!element) throw new Error("A patient-details line is missing from the Word preview.");
           element.classList.add("ultrasound-word-patient-details");
+          patientDetailElements.push(element);
+        }
+
+        const patientDetailTables = new Set(
+          patientDetailElements
+            .map((element) => element.closest("table"))
+            .filter((table): table is HTMLTableElement => table !== null)
+        );
+        for (const table of patientDetailTables) {
+          const tableParagraphs = Array.from(table.querySelectorAll("p"))
+            .filter((paragraph) => paragraph.innerText.trim());
+          if (
+            tableParagraphs.length &&
+            tableParagraphs.every((paragraph) =>
+              paragraph.classList.contains("ultrasound-word-patient-details")
+            )
+          ) {
+            table.classList.add("ultrasound-word-patient-details-container");
+            continue;
+          }
+
+          for (const row of Array.from(table.querySelectorAll("tr"))) {
+            const rowParagraphs = Array.from(row.querySelectorAll("p"))
+              .filter((paragraph) => paragraph.innerText.trim());
+            if (
+              rowParagraphs.length &&
+              rowParagraphs.every((paragraph) =>
+                paragraph.classList.contains("ultrasound-word-patient-details")
+              )
+            ) {
+              row.classList.add("ultrasound-word-patient-details-container");
+            }
+          }
         }
 
         const editableParagraphs = new Map(
@@ -110,6 +144,13 @@ export const UltrasoundWordPreview: React.FC<Props> = ({
           if (!element) throw new Error("A report line is missing from the Word preview.");
           element.contentEditable = "true";
           element.classList.add("ultrasound-word-editable");
+          if (index === template.impressionParagraphIndex) {
+            element.classList.add("ultrasound-word-impression");
+          } else if (index === template.reportParagraphs?.[0]?.index) {
+            element.classList.add("ultrasound-word-document-title");
+          } else {
+            element.classList.add("ultrasound-word-point");
+          }
           element.setAttribute("role", "textbox");
           element.setAttribute("aria-label", field.label.slice(0, 160));
           element.setAttribute("spellcheck", "true");
@@ -184,11 +225,13 @@ export const UltrasoundWordPreview: React.FC<Props> = ({
         .ultrasound-word-wrapper{padding:0!important;background:#fff!important}
         section.ultrasound-word{margin:0 auto!important;box-shadow:none!important}
         .ultrasound-word-editable{outline:none!important}
-        .ultrasound-word-patient-details{display:block!important}
         section.ultrasound-word p[class*="-num-"]{display:block!important;list-style:none!important;padding-left:0!important}
         section.ultrasound-word p[class*="-num-"]::before{content:none!important;display:none!important}
         section.ultrasound-word article{font-family:Arial,sans-serif!important;color:#1e293b!important;line-height:1.55!important}
         section.ultrasound-word article p{margin-bottom:.55em!important}
+        .ultrasound-word-point{display:block!important;box-sizing:border-box!important;width:100%!important}
+        .ultrasound-word-impression{display:block!important;box-sizing:border-box!important;width:100%!important}
+        .ultrasound-word-document-title{display:block!important;width:100%!important}
         @media print{
           @page{size:A4;margin:0}
           .ultrasound-word-wrapper{padding:0!important}
@@ -208,7 +251,7 @@ export const UltrasoundWordPreview: React.FC<Props> = ({
 
   return (
     <div className="ultrasound-word-print-root">
-      <div className="ultrasound-word-print-toolbar mb-3 flex items-center justify-between gap-3 rounded-lg border bg-slate-50 p-3 text-xs dark:bg-slate-800">
+      <div className="ultrasound-word-print-toolbar mb-3 flex flex-col items-start justify-between gap-3 rounded-lg border bg-slate-50 p-3 text-xs dark:bg-slate-800 sm:flex-row sm:items-center">
         <p>
           Click a report line on the original template page to edit it.
           {!isSavedReport && " Save the report before printing."}

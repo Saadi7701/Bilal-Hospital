@@ -806,7 +806,7 @@ ${body}
       {/* ── MODAL 3: Enter findings / print ─────────────────────────────── */}
       {selected && template && (
         <Modal isOpen onClose={() => setSelected(null)} title={`Ultrasound report · ${template.name}`} subtitle={`${selectedPatient?.fullName || selected.patientName} · MRN ${selectedPatient?.mrNumber || selected.mrNumber} · ${selected.orderNumber}`} maxWidth="4xl">
-          <form onSubmit={submitReport} className="max-h-[78vh] space-y-3 overflow-auto text-xs">
+          <form onSubmit={submitReport} className={`${isDefaultWordTemplate ? "" : "max-h-[78vh] overflow-auto "}space-y-3 text-xs`}>
             {/* Patient summary */}
             <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-slate-700 sm:grid-cols-4 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
               <span><b className="mb-1 block text-[10px] uppercase tracking-wide text-slate-500">Patient</b>{selectedPatient?.fullName || selected.patientName}</span>

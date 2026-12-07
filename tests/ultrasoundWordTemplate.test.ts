@@ -44,6 +44,17 @@ async function run() {
     assert.doesNotMatch(blankXml, /\{\{(?:PATIENT_NAME|REPORT_DATE(?:_DOT|_DASH)?|REFERRED_BY)\}\}/);
   }
 
+  for (const code of ["US_PELVIS", "US_TESTIS", "US_THYROID"]) {
+    const template = DEFAULT_ULTRASOUND_TEMPLATES.find((item) => item.code === code)!;
+    const content = await getUltrasoundWordTemplateContent(template.sourceFileName);
+    assert.ok(
+      !content.reportParagraphs.some((paragraph) =>
+        /^refer(?:red|eed)(?:\s+by)?$/i.test(paragraph.text.trim())
+      ),
+      `${code} does not expose a referral label as a report point`
+    );
+  }
+
   const template = DEFAULT_ULTRASOUND_TEMPLATES[0];
   const content = await getUltrasoundWordTemplateContent(template.sourceFileName);
   const paragraphs = Object.fromEntries(

@@ -63,7 +63,10 @@ function inspectParagraphs(documentXml: string) {
 }
 
 function isPatientDetailsParagraph(text: string): boolean {
-  return /\{\{(?:PATIENT_NAME|PATIENT_AGE|PATIENT_ID|PATIENT_GENDER|REPORT_DATE(?:_DOT|_DASH)?|REFERRED_BY)\}\}/.test(text);
+  return (
+    /\{\{(?:PATIENT_NAME|PATIENT_AGE|PATIENT_ID|PATIENT_GENDER|REPORT_DATE(?:_DOT|_DASH)?|REFERRED_BY)\}\}/.test(text) ||
+    /^\s*refer(?:red|eed)(?:\s+by)?\s*[:.-]?\s*$/i.test(text)
+  );
 }
 
 export async function getUltrasoundWordTemplateContent(

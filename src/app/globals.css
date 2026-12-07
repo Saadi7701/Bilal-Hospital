@@ -22,6 +22,64 @@ body {
   outline-offset: 2px;
 }
 
+.ultrasound-word-preview {
+  max-height: 60vh;
+  overflow: auto;
+  border: 1px solid #dbe3ee;
+  border-radius: 0.75rem;
+  background: #f1f5f9;
+  padding: 1rem;
+}
+
+.ultrasound-word-preview .ultrasound-word-wrapper {
+  background: transparent !important;
+  padding: 0.75rem !important;
+}
+
+.ultrasound-word-preview section.ultrasound-word {
+  margin: 0 auto !important;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.25rem;
+  background: #fff !important;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 10%);
+  color: #1e293b;
+}
+
+.ultrasound-word-preview section.ultrasound-word article {
+  font-family: Arial, Helvetica, sans-serif !important;
+  color: #1e293b !important;
+  line-height: 1.55 !important;
+}
+
+.ultrasound-word-preview section.ultrasound-word article p {
+  margin-bottom: 0.55em !important;
+}
+
+.ultrasound-word-preview section.ultrasound-word p[class*="-num-"] {
+  display: block !important;
+  list-style: none !important;
+  padding-left: 0 !important;
+}
+
+.ultrasound-word-preview section.ultrasound-word p[class*="-num-"]::before {
+  display: none !important;
+  content: none !important;
+}
+
+.ultrasound-word-patient-details {
+  display: none !important;
+}
+
+@media (max-width: 640px) {
+  .ultrasound-word-preview {
+    padding: 0.5rem;
+  }
+
+  .ultrasound-word-preview .ultrasound-word-wrapper {
+    padding: 0.25rem !important;
+  }
+}
+
 /* Custom Animations */
 @keyframes fadeIn {
   from {

@@ -83,6 +83,12 @@ export const UltrasoundWordPreview: React.FC<Props> = ({
           throw new Error("The Word preview could not match this template's report lines.");
         }
 
+        for (const index of template.patientDetailsParagraphIndices || []) {
+          const element = paragraphs[index];
+          if (!element) throw new Error("A patient-details line is missing from the Word preview.");
+          element.classList.add("ultrasound-word-patient-details");
+        }
+
         const editableParagraphs = new Map(
           (template.reportParagraphs || []).map((paragraph) => [
             paragraph.index,
@@ -178,6 +184,11 @@ export const UltrasoundWordPreview: React.FC<Props> = ({
         .ultrasound-word-wrapper{padding:0!important;background:#fff!important}
         section.ultrasound-word{margin:0 auto!important;box-shadow:none!important}
         .ultrasound-word-editable{outline:none!important}
+        .ultrasound-word-patient-details{display:block!important}
+        section.ultrasound-word p[class*="-num-"]{display:block!important;list-style:none!important;padding-left:0!important}
+        section.ultrasound-word p[class*="-num-"]::before{content:none!important;display:none!important}
+        section.ultrasound-word article{font-family:Arial,sans-serif!important;color:#1e293b!important;line-height:1.55!important}
+        section.ultrasound-word article p{margin-bottom:.55em!important}
         @media print{
           @page{size:A4;margin:0}
           .ultrasound-word-wrapper{padding:0!important}

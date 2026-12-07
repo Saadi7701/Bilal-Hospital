@@ -28,6 +28,13 @@ async function run() {
     );
     assert.ok(sourceXml.includes("{{PATIENT_NAME}}"), `${template.code} has a patient-name placeholder`);
     assert.match(sourceXml, /\{\{REPORT_DATE(?:_DOT|_DASH)?\}\}/, `${template.code} has a report-date placeholder`);
+    assert.ok(content.patientDetailsParagraphIndices.length > 0, `${template.code} identifies patient-detail paragraphs`);
+    assert.ok(
+      content.patientDetailsParagraphIndices.every(
+        (index) => !content.reportParagraphs.some((paragraph) => paragraph.index === index)
+      ),
+      `${template.code} keeps patient-detail paragraphs separate from report content`
+    );
     assert.ok(content.reportParagraphs.length > 0, `${template.code} exposes editable report paragraphs`);
     assert.notEqual(content.impressionParagraphIndex, null, `${template.code} has an impression paragraph`);
 

@@ -9,6 +9,7 @@ export interface UltrasoundWordParagraph {
 
 export interface UltrasoundWordTemplateContent {
   documentParagraphCount: number;
+  patientDetailsParagraphIndices: number[];
   reportParagraphs: UltrasoundWordParagraph[];
   impressionParagraphIndex: number | null;
   impressionPrefix: string;
@@ -70,6 +71,9 @@ export async function getUltrasoundWordTemplateContent(
 ): Promise<UltrasoundWordTemplateContent> {
   const zip = await loadWordTemplate(fileName);
   const paragraphs = inspectParagraphs(await getDocumentXml(zip));
+  const patientDetailsParagraphIndices = paragraphs
+    .filter((paragraph) => isPatientDetailsParagraph(paragraph.text))
+    .map((paragraph) => paragraph.index);
   const contentParagraphs = paragraphs.filter(
     (paragraph) => paragraph.text && !isPatientDetailsParagraph(paragraph.text)
   );
@@ -101,6 +105,7 @@ export async function getUltrasoundWordTemplateContent(
 
   return {
     documentParagraphCount: paragraphs.length,
+    patientDetailsParagraphIndices,
     reportParagraphs: contentParagraphs.filter(
       (paragraph) => paragraph.index !== impressionParagraphIndex
     ),

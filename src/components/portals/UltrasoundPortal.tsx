@@ -202,6 +202,9 @@ export const UltrasoundPortal: React.FC<Props> = ({
     setSections((current) => ({ ...current, [String(index)]: value }));
   }, []);
   const handleWordImpressionChange = useCallback((value: string) => setImpression(value), []);
+  const selectedPatient = selected
+    ? patients.find((item) => item.id === selected.patientId)
+    : undefined;
 
   const searchedPatients = useMemo(
     () =>
@@ -802,17 +805,15 @@ ${body}
 
       {/* ── MODAL 3: Enter findings / print ─────────────────────────────── */}
       {selected && template && (
-        <Modal isOpen onClose={() => setSelected(null)} title={`Ultrasound report · ${template.name}`} subtitle={`${selected.patientName} · MRN ${selected.mrNumber} · ${selected.orderNumber}`} maxWidth="4xl">
+        <Modal isOpen onClose={() => setSelected(null)} title={`Ultrasound report · ${template.name}`} subtitle={`${selectedPatient?.fullName || selected.patientName} · MRN ${selectedPatient?.mrNumber || selected.mrNumber} · ${selected.orderNumber}`} maxWidth="4xl">
           <form onSubmit={submitReport} className="max-h-[78vh] space-y-3 overflow-auto text-xs">
             {/* Patient summary */}
-            {!isDefaultWordTemplate && (
-              <div className="grid grid-cols-2 gap-2 rounded-xl border bg-slate-50 p-4 sm:grid-cols-4 dark:bg-slate-800">
-                <span><b className="block text-slate-500 uppercase text-[10px]">Patient</b>{selected.patientName}</span>
-                <span><b className="block text-slate-500 uppercase text-[10px]">MRN</b><span className="font-mono font-bold text-amber-600">{selected.mrNumber}</span></span>
-                <span><b className="block text-slate-500 uppercase text-[10px]">Age / Gender</b>{selected.age || "—"} / {selected.gender || "—"}</span>
-                <span><b className="block text-slate-500 uppercase text-[10px]">Referred by</b>{selected.consultantName}</span>
-              </div>
-            )}
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-slate-700 sm:grid-cols-4 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              <span><b className="mb-1 block text-[10px] uppercase tracking-wide text-slate-500">Patient</b>{selectedPatient?.fullName || selected.patientName}</span>
+              <span><b className="mb-1 block text-[10px] uppercase tracking-wide text-slate-500">MRN</b><span className="font-mono font-bold text-amber-600">{selectedPatient?.mrNumber || selected.mrNumber}</span></span>
+              <span><b className="mb-1 block text-[10px] uppercase tracking-wide text-slate-500">Age / Gender</b>{selectedPatient?.age || selected.age || "—"} / {selectedPatient?.gender || selected.gender || "—"}</span>
+              <span><b className="mb-1 block text-[10px] uppercase tracking-wide text-slate-500">Referred by</b>{selected.consultantName || "—"}</span>
+            </div>
 
             {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-700">{error}</p>}
 

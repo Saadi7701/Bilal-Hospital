@@ -6,6 +6,7 @@ export interface UltrasoundTemplateDef {
   description: string;
   sections: string[];
   documentParagraphCount?: number;
+  patientDetailsParagraphIndices?: number[];
   reportParagraphs?: Array<{ index: number; text: string }>;
   impressionParagraphIndex?: number | null;
   impressionPrefix?: string;

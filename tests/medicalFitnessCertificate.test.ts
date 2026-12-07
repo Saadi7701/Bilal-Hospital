@@ -1,31 +1,9 @@
 import assert from "node:assert/strict";
-import {
-  DEFAULT_LAB_TEMPLATES,
-  LabTemplateDef,
-} from "../src/lib/labTemplateRegistry";
+import { DEFAULT_LAB_TEMPLATES } from "../src/lib/labTemplateRegistry";
 import { resolveMedicalFitnessTests } from "../src/lib/medicalFitnessCertificate";
 import { generateMedicalFitnessCertificatePdf } from "../src/lib/medicalFitnessCertificatePdf";
 
-const customTemplate = (code: string, name: string, parameterName: string): LabTemplateDef => ({
-  code,
-  name,
-  category: "Laboratory",
-  sampleType: "Serum",
-  description: "",
-  sections: [],
-  parameters: [{
-    parameterId: code.toLowerCase(),
-    name: parameterName,
-    inputType: "TEXT",
-    displayOrder: 1,
-  }],
-});
-
-const templates = [
-  ...DEFAULT_LAB_TEMPLATES,
-  customTemplate("HIV_SCREEN", "HIV Screening", "HIV 1 & 2 Antibody"),
-  customTemplate("ESR", "Erythrocyte Sedimentation Rate", "ESR"),
-];
+const templates = DEFAULT_LAB_TEMPLATES;
 const groups = resolveMedicalFitnessTests(templates);
 
 assert.equal(groups.length, 7);
@@ -34,15 +12,20 @@ assert.deepEqual(
   groups.find((group) => group.id === "anti_hcv")?.sources[0]?.parameters.map((parameter) => parameter.name),
   ["Anti-HCV (Hepatitis C Antibody)"]
 );
-assert.equal(groups.find((group) => group.id === "hiv")?.sources[0]?.template.code, "HIV_SCREEN");
+assert.equal(groups.find((group) => group.id === "hiv")?.sources[0]?.template.code, "HIV");
 assert.deepEqual(
   groups.find((group) => group.id === "blood_cp_esr")?.sources.map((source) => source.template.code),
-  ["BLOOD_CP", "ESR"]
+  ["BLOOD_CP"]
+);
+assert.ok(
+  groups.find((group) => group.id === "blood_cp_esr")?.sources[0]?.parameters.some(
+    (parameter) => parameter.name === "ESR (1st hour)" && parameter.unit === "mm/hr"
+  )
 );
 assert.equal(groups.find((group) => group.id === "vdrl")?.sources[0]?.template.code, "VDRL");
 
 const missingGroups = resolveMedicalFitnessTests(
-  templates.filter((template) => template.code !== "HIV_SCREEN" && template.code !== "ESR")
+  templates.filter((template) => !["HIV", "BLOOD_CP", "CBC"].includes(template.code))
 );
 assert.equal(missingGroups.find((group) => group.id === "hiv")?.sources.length, 0);
 assert.equal(missingGroups.find((group) => group.id === "blood_cp_esr")?.sources.length, 0);

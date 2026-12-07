@@ -363,6 +363,11 @@ export const MedicalFitnessCertificate: React.FC<Props> = ({ patients, templates
                   A reactive VDRL is a screening result, not a diagnosis by itself. Record its titer and obtain treponemal confirmation as clinically required.
                 </p>
               )}
+              {group.id === "hiv" && (
+                <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[10px] leading-relaxed text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                  A reactive HIV antibody screen requires follow-up testing before diagnosis. A non-reactive result may not exclude infection during the assay window period.
+                </p>
+              )}
 
               {group.sources.length === 0 ? (
                 <p className="text-xs text-rose-600">No matching test template is configured.</p>

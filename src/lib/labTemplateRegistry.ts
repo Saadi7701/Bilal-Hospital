@@ -570,6 +570,19 @@ export const DEFAULT_LAB_TEMPLATES: LabTemplateDef[] = [
     ],
   },
   {
+    code: "HIV",
+    name: "HIV-1/2 Antibody Screening",
+    fullForm: "Human Immunodeficiency Virus Type 1 and 2 Antibody Screening Test",
+    category: "Serology",
+    sampleType: "Per assay instructions",
+    description: "HIV-1/2 antibody screening test. A reactive screening result requires follow-up testing before diagnosis.",
+    sections: ["HIV Screening"],
+    interpretationNotes: "A reactive antibody screening result requires follow-up testing to confirm. A non-reactive result may not exclude infection during the assay window period. Source: CDC, Getting Tested for HIV (cdc.gov/hiv/testing/index.html).",
+    parameters: [
+      { parameterId: "hiv_screen_result", name: "HIV-1/2 Antibody Screening Result", section: "HIV Screening", inputType: "SELECT", options: ["Non-reactive", "Reactive", "Invalid"], displayOrder: 1, isRequired: true },
+    ],
+  },
+  {
     code: "VDRL",
     name: "VDRL (Syphilis Screening)",
     fullForm: "Venereal Disease Research Laboratory Nontreponemal Screening Test",

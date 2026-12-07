@@ -152,7 +152,7 @@ export function generateMedicalFitnessCertificatePdf(
 
   let noteY = sectionY + 45;
   const noteText =
-    "VDRL is a nontreponemal screening test. A reactive result requires treponemal-specific confirmation and clinical interpretation. Source: CDC STI Treatment Guidelines, Syphilis (cdc.gov/std/treatment-guidelines/syphilis.htm).";
+    "HIV antibody screening: a reactive result requires follow-up testing before diagnosis; non-reactive results may not exclude infection during the assay window period. Source: CDC, Getting Tested for HIV (cdc.gov/hiv/testing/index.html). VDRL is a nontreponemal screening test; reactive results require treponemal-specific confirmation and clinical interpretation. Source: CDC STI Treatment Guidelines, Syphilis (cdc.gov/std/treatment-guidelines/syphilis.htm).";
   const noteLines = doc.splitTextToSize(noteText, pageWidth - 24);
   if (noteY + noteLines.length * 4 > pageHeight - 23) {
     doc.addPage();

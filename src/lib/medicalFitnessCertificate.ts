@@ -112,34 +112,29 @@ export function resolveMedicalFitnessTests(templates: LabTemplateDef[]): Medical
 
   const bloodCpTemplate = bestTemplate(templates, (template) => {
     const text = getTemplateText(template);
+    if (template.code.toUpperCase() === "BLOOD_CP") return 3000;
     if (/\bblood\s*(?:complete\s*)?cp\b|\bblood\s+complete\s+picture\b|\bcomplete\s+blood\s+(?:count|picture)\b/i.test(text)) {
       const hasEsrResult = template.parameters.some(isEsrParameter);
-      if (hasEsrResult) return 3000 + (template.code.toUpperCase() === "BLOOD_CP" ? 1 : 0);
-      if (template.code.toUpperCase() === "BLOOD_CP") return 2000;
+      if (hasEsrResult) return 2000;
       return 100;
     }
     return 0;
   });
-  const bloodCpEsrParameters = bloodCpTemplate?.parameters.filter(isEsrParameter) || [];
-  const esrTemplate = bloodCpEsrParameters.length
-    ? bloodCpTemplate
-    : bestTemplate(templates, (template) => {
-        const parameterMatches = template.parameters.some(isEsrParameter);
-        if (template.code.toUpperCase() === "ESR") return 1000;
-        if (parameterMatches) return 100 + (template === bloodCpTemplate ? 0 : 1);
-        return 0;
-      });
-
-  let bloodCpEsrSources: MedicalFitnessTemplateSource[] = [];
-  if (bloodCpTemplate && esrTemplate === bloodCpTemplate) {
-    bloodCpEsrSources = source(bloodCpTemplate);
-  } else if (bloodCpTemplate && esrTemplate) {
-    const esrParameters = esrTemplate.parameters.filter(isEsrParameter);
-    bloodCpEsrSources = [
-      ...source(bloodCpTemplate),
-      ...source(esrTemplate, esrParameters.length ? esrParameters : undefined),
-    ];
+  const bloodCpEsrParameters = bloodCpTemplate
+    ? nonHeadingParameters(bloodCpTemplate)
+    : [];
+  if (bloodCpTemplate && !bloodCpEsrParameters.some(isEsrParameter)) {
+    bloodCpEsrParameters.push({
+      parameterId: "medical_fitness_esr",
+      name: "ESR (1st hour)",
+      section: bloodCpTemplate.sections[0] || "Hematology",
+      unit: "mm/hr",
+      inputType: "NUMBER",
+      displayOrder: Math.max(0, ...bloodCpEsrParameters.map((parameter) => parameter.displayOrder)) + 1,
+      isRequired: true,
+    });
   }
+  const bloodCpEsrSources = source(bloodCpTemplate, bloodCpEsrParameters);
 
   const urineTemplate = bestTemplate(templates, (template) => {
     const text = getTemplateText(template);

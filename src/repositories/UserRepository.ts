@@ -41,6 +41,16 @@ export class UserRepository {
 
   async findAll(): Promise<any[]> {
     const users = await prisma.user.findMany({
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        fullName: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+        updatedAt: true,
+      },
       orderBy: { createdAt: "desc" },
     });
     return users.map((u) => ({ ...u, _id: u.id }));

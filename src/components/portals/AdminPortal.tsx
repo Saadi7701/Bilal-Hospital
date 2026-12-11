@@ -185,17 +185,26 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [selectedUserForPassChange, setSelectedUserForPassChange] = useState<any | null>(null);
   const [adminNewPassword, setAdminNewPassword] = useState("");
   const [isChangingPass, setIsChangingPass] = useState(false);
+  const [isLoadingDbUsers, setIsLoadingDbUsers] = useState(false);
+  const [dbUsersError, setDbUsersError] = useState<string | null>(null);
   const [passChangeSuccessMsg, setPassChangeSuccessMsg] = useState<string | null>(null);
 
   const fetchDbUsers = React.useCallback(async () => {
+    setIsLoadingDbUsers(true);
+    setDbUsersError(null);
     try {
       const res = await fetch("/api/users");
-      if (res.ok) {
-        const data = await res.json();
-        setDbUsers(data.users || []);
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to fetch portal users.");
       }
+      setDbUsers(data.users || []);
     } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to fetch portal users.";
+      setDbUsersError(message);
       console.warn("Failed to fetch database users:", err);
+    } finally {
+      setIsLoadingDbUsers(false);
     }
   }, []);
 
@@ -229,7 +238,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         throw new Error(data.error || "Failed to update user password.");
       }
 
-      setPassChangeSuccessMsg(`Password for '${selectedUserForPassChange.username}' updated successfully in MongoDB Atlas!`);
+      setPassChangeSuccessMsg(`Password for '${selectedUserForPassChange.username}' updated successfully.`);
       setAdminNewPassword("");
       setTimeout(() => {
         setSelectedUserForPassChange(null);
@@ -276,87 +285,111 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   // -------------------------------------------------------------
   // DAILY TOTAL PATIENT & DAILY CASH SUMMARY MATRIX (Date-Wise)
   // -------------------------------------------------------------
-  const datesSet = new Set<string>();
-  cashTransactions.forEach((t) => datesSet.add(toPKTDateString(t.date)));
-  visits.forEach((v) => datesSet.add(toPKTDateString(v.visitDate)));
-  patients.forEach((patient) => datesSet.add(toPKTDateString(patient.registrationDate)));
-  labOrders.forEach((order) => datesSet.add(toPKTDateString(order.requestDate || order.createdAt)));
+  const isFinancialDashboardTab =
+    activeTab === "analytics" ||
+    activeTab === "overview" ||
+    !["cash_in_table", "cash_out_table", "cash_ledger", "cash_closing", "admin_lab_reports", "system_health", "audit_logs", "users_rbac"].includes(activeTab);
+  const dailySummaryRows = React.useMemo(() => {
+    if (!isFinancialDashboardTab) return [];
 
-  const sortedDates = Array.from(datesSet).sort().reverse();
+    const datesSet = new Set<string>();
+    cashTransactions.forEach((t) => datesSet.add(toPKTDateString(t.date)));
+    visits.forEach((v) => datesSet.add(toPKTDateString(v.visitDate)));
+    patients.forEach((patient) => datesSet.add(toPKTDateString(patient.registrationDate)));
+    labOrders.forEach((order) => datesSet.add(toPKTDateString(order.requestDate || order.createdAt)));
 
-  const dailySummaryRows = sortedDates.map((dateStr) => {
-    const dateVisits = visits.filter((v) => toPKTDateString(v.visitDate) === dateStr);
-    const datePatients = patients.filter((patient) => toPKTDateString(patient.registrationDate) === dateStr);
-    const dateLabOrders = labOrders.filter((order) => toPKTDateString(order.requestDate || order.createdAt) === dateStr);
-    const dateTxns = cashTransactions.filter((t) => toPKTDateString(t.date) === dateStr);
+    const sortedDates = Array.from(datesSet).sort().reverse();
+    return sortedDates.map((dateStr) => {
+      const dateVisits = visits.filter((v) => toPKTDateString(v.visitDate) === dateStr);
+      const datePatients = patients.filter((patient) => toPKTDateString(patient.registrationDate) === dateStr);
+      const dateLabOrders = labOrders.filter((order) => toPKTDateString(order.requestDate || order.createdAt) === dateStr);
+      const dateTxns = cashTransactions.filter((t) => toPKTDateString(t.date) === dateStr);
 
-    const patientKeysOnDate = new Set<string>();
-    dateVisits.forEach((v) => {
-      const key = getPatientKey(v);
-      if (key) patientKeysOnDate.add(key);
-    });
-    datePatients.forEach((patient) => {
-      const key = getPatientKey({ mrNumber: patient.mrNumber, fullName: patient.fullName, id: patient.id });
-      if (key) patientKeysOnDate.add(key);
-    });
-    dateLabOrders.forEach((order) => {
-      const key = getPatientKey({ mrNumber: order.mrNumber, patientName: order.patientName, patientId: order.patientId });
-      if (key) patientKeysOnDate.add(key);
-    });
-    dateTxns.forEach((t) => {
-      const key = getPatientKey(t);
-      if (key) patientKeysOnDate.add(key);
-    });
+      const patientKeysOnDate = new Set<string>();
+      dateVisits.forEach((v) => {
+        const key = getPatientKey(v);
+        if (key) patientKeysOnDate.add(key);
+      });
+      datePatients.forEach((patient) => {
+        const key = getPatientKey({ mrNumber: patient.mrNumber, fullName: patient.fullName, id: patient.id });
+        if (key) patientKeysOnDate.add(key);
+      });
+      dateLabOrders.forEach((order) => {
+        const key = getPatientKey({ mrNumber: order.mrNumber, patientName: order.patientName, patientId: order.patientId });
+        if (key) patientKeysOnDate.add(key);
+      });
+      dateTxns.forEach((t) => {
+        const key = getPatientKey(t);
+        if (key) patientKeysOnDate.add(key);
+      });
 
-    const totalPatientsCount = patientKeysOnDate.size;
+      const totalPatientsCount = patientKeysOnDate.size;
+      let consultantCash = 0;
+      let labCash = 0;
+      let pharmacyCash = 0;
+      let ultrasoundCash = 0;
+      let otGyneCash = 0;
+      let dailyExpenses = 0;
 
-    let consultantCash = 0;
-    let labCash = 0;
-    let pharmacyCash = 0;
-    let ultrasoundCash = 0;
-    let otGyneCash = 0;
-    let dailyExpenses = 0;
-
-    dateTxns.forEach((t) => {
-      const amt = Number(t.amount) || 0;
-      if (t.transactionType === "INCOME") {
-        switch (classifyRevenueDepartment(t)) {
-          case "lab": labCash += amt; break;
-          case "pharmacy": pharmacyCash += amt; break;
-          case "ultrasound": ultrasoundCash += amt; break;
-          case "ot":
-          case "gyne": otGyneCash += amt; break;
-          default: consultantCash += amt;
+      dateTxns.forEach((t) => {
+        const amt = Number(t.amount) || 0;
+        if (t.transactionType === "INCOME") {
+          switch (classifyRevenueDepartment(t)) {
+            case "lab": labCash += amt; break;
+            case "pharmacy": pharmacyCash += amt; break;
+            case "ultrasound": ultrasoundCash += amt; break;
+            case "ot":
+            case "gyne": otGyneCash += amt; break;
+            default: consultantCash += amt;
+          }
+        } else if (t.transactionType === "EXPENSE") {
+          dailyExpenses += amt;
         }
-      } else if (t.transactionType === "EXPENSE") {
-        dailyExpenses += amt;
-      }
+      });
+
+      const totalDailyCashIn = consultantCash + labCash + pharmacyCash + ultrasoundCash + otGyneCash;
+      return {
+        date: dateStr,
+        totalPatientsCount,
+        consultantCash,
+        labCash,
+        pharmacyCash,
+        ultrasoundCash,
+        otGyneCash,
+        totalDailyCashIn,
+        dailyExpenses,
+        netDailyCash: totalDailyCashIn - dailyExpenses,
+      };
     });
-
-    const totalDailyCashIn = consultantCash + labCash + pharmacyCash + ultrasoundCash + otGyneCash;
-    const netDailyCash = totalDailyCashIn - dailyExpenses;
-
-    return {
-      date: dateStr,
-      totalPatientsCount,
-      consultantCash,
-      labCash,
-      pharmacyCash,
-      ultrasoundCash,
-      otGyneCash,
-      totalDailyCashIn,
-      dailyExpenses,
-      netDailyCash,
-    };
-  });
+  }, [isFinancialDashboardTab, cashTransactions, visits, patients, labOrders]);
 
 
   // -------------------------------------------------------------
   // MATRIX CASH IN COMPUTATION (Column-by-Column per Patient/Visit)
   // -------------------------------------------------------------
-  const matrixMap: Record<string, MatrixEncounterRow> = {};
-  const todayPKT = getTodayPKTString();
-  const ensureMatrixRow = (key: string, date: string, patientName: string, mrNumber: string, time = "") => {
+  const financeMetrics = React.useMemo(() => {
+    const needsMatrix = activeTab === "cash_in_table" || isFinancialDashboardTab;
+    const needsExpenses = needsMatrix || activeTab === "cash_out_table";
+    if (!needsExpenses) {
+      return {
+        matrixRows: [] as MatrixEncounterRow[],
+        totalConsultantFeeCol: 0,
+        totalLabReportFeeCol: 0,
+        totalPharmacyFeeCol: 0,
+        totalUltrasoundFeeCol: 0,
+        totalOtCol: 0,
+        totalGyneCol: 0,
+        finalGrandTotalCashIn: 0,
+        expenseTransactions: [] as CashTransactionRecord[],
+        totalExpense: 0,
+        netBalance: 0,
+        deptChartData: [] as { name: string; value: number }[],
+      };
+    }
+
+    const matrixMap: Record<string, MatrixEncounterRow> = {};
+    const todayPKT = getTodayPKTString();
+    const ensureMatrixRow = (key: string, date: string, patientName: string, mrNumber: string, time = "") => {
     if (!key) return;
     if (!matrixMap[key]) {
       matrixMap[key] = {
@@ -378,19 +411,19 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (patientName) matrixMap[key].patientName = patientName;
     if (mrNumber) matrixMap[key].mrNumber = mrNumber;
     if (time) matrixMap[key].time = time;
-  };
+    };
 
-  patients.filter((patient) => toPKTDateString(patient.registrationDate) === todayPKT).forEach((patient) => {
+    if (needsMatrix) patients.filter((patient) => toPKTDateString(patient.registrationDate) === todayPKT).forEach((patient) => {
     ensureMatrixRow(getPatientKey({ mrNumber: patient.mrNumber, fullName: patient.fullName, id: patient.id }), todayPKT, patient.fullName, patient.mrNumber);
   });
-  visits.filter((visit) => toPKTDateString(visit.visitDate) === todayPKT).forEach((visit) => {
+    if (needsMatrix) visits.filter((visit) => toPKTDateString(visit.visitDate) === todayPKT).forEach((visit) => {
     ensureMatrixRow(getPatientKey(visit), todayPKT, visit.patientName, visit.mrNumber, visit.arrivalTime);
   });
-  labOrders.filter((order) => toPKTDateString(order.requestDate || order.createdAt) === todayPKT).forEach((order) => {
+    if (needsMatrix) labOrders.filter((order) => toPKTDateString(order.requestDate || order.createdAt) === todayPKT).forEach((order) => {
     ensureMatrixRow(getPatientKey({ mrNumber: order.mrNumber, patientName: order.patientName, patientId: order.patientId }), todayPKT, order.patientName, order.mrNumber);
   });
 
-  cashTransactions
+    if (needsMatrix) cashTransactions
     .filter((t) => t.transactionType === "INCOME" && toPKTDateString(t.date) === todayPKT)
     .forEach((t) => {
       const key = getPatientKey(t) || t.id;
@@ -417,46 +450,72 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         (Number(row.gyneFee) || 0);
     });
 
-  const matrixRows = Object.values(matrixMap);
+    const matrixRows = Object.values(matrixMap);
 
-  // Column Totals
-  const totalConsultantFeeCol = matrixRows.reduce((acc, r) => acc + (Number(r.consultantFee) || 0), 0);
-  const totalLabReportCol = matrixRows.reduce((acc, r) => acc + (Number(r.labReportFee) || 0), 0);
-  const totalPharmacyCol = matrixRows.reduce((acc, r) => acc + (Number(r.pharmacyFee) || 0), 0);
-  const totalUltrasoundCol = matrixRows.reduce((acc, r) => acc + (Number(r.ultrasoundFee) || 0), 0);
-  const totalOtCol = matrixRows.reduce((acc, r) => acc + (Number(r.otFee) || 0), 0);
-  const totalGyneCol = matrixRows.reduce((acc, r) => acc + (Number(r.gyneFee) || 0), 0);
-  const finalGrandTotalCashIn =
+    const totalConsultantFeeCol = matrixRows.reduce((acc, r) => acc + (Number(r.consultantFee) || 0), 0);
+    const totalLabReportFeeCol = matrixRows.reduce((acc, r) => acc + (Number(r.labReportFee) || 0), 0);
+    const totalPharmacyFeeCol = matrixRows.reduce((acc, r) => acc + (Number(r.pharmacyFee) || 0), 0);
+    const totalUltrasoundFeeCol = matrixRows.reduce((acc, r) => acc + (Number(r.ultrasoundFee) || 0), 0);
+    const totalOtCol = matrixRows.reduce((acc, r) => acc + (Number(r.otFee) || 0), 0);
+    const totalGyneCol = matrixRows.reduce((acc, r) => acc + (Number(r.gyneFee) || 0), 0);
+    const finalGrandTotalCashIn =
     totalConsultantFeeCol +
-    totalLabReportCol +
-    totalPharmacyCol +
-    totalUltrasoundCol +
+    totalLabReportFeeCol +
+    totalPharmacyFeeCol +
+    totalUltrasoundFeeCol +
     totalOtCol +
     totalGyneCol;
 
-  // -------------------------------------------------------------
-  // CASH OUT COMPUTATION
-  // -------------------------------------------------------------
-  const expenseTransactions = cashTransactions.filter(
-    (t) => t.transactionType === "EXPENSE"
-  );
-  const totalExpense = expenseTransactions.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-  const netBalance = finalGrandTotalCashIn - totalExpense;
+    const expenseTransactions = needsExpenses
+      ? cashTransactions.filter((t) => t.transactionType === "EXPENSE")
+      : [];
+    const totalExpense = expenseTransactions.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+    const netBalance = finalGrandTotalCashIn - totalExpense;
 
-  // Chart Data: Dept Income Breakdown
-  const deptDataMap: Record<string, number> = {
+    const deptDataMap: Record<string, number> = {
     Consultation: totalConsultantFeeCol,
-    Laboratory: totalLabReportCol,
-    Pharmacy: totalPharmacyCol,
-    Ultrasound: totalUltrasoundCol,
+    Laboratory: totalLabReportFeeCol,
+    Pharmacy: totalPharmacyFeeCol,
+    Ultrasound: totalUltrasoundFeeCol,
     OT: totalOtCol,
     Gynecology: totalGyneCol,
-  };
+    };
 
-  const deptChartData = Object.keys(deptDataMap).map((dept) => ({
-    name: dept,
-    value: deptDataMap[dept],
-  }));
+    const deptChartData = Object.keys(deptDataMap).map((dept) => ({
+      name: dept,
+      value: deptDataMap[dept],
+    }));
+
+    return {
+      matrixRows,
+      totalConsultantFeeCol,
+      totalLabReportFeeCol,
+      totalPharmacyFeeCol,
+      totalUltrasoundFeeCol,
+      totalOtCol,
+      totalGyneCol,
+      finalGrandTotalCashIn,
+      expenseTransactions,
+      totalExpense,
+      netBalance,
+      deptChartData,
+    };
+  }, [activeTab, isFinancialDashboardTab, cashTransactions, visits, patients, labOrders]);
+
+  const {
+    matrixRows,
+    totalConsultantFeeCol,
+    totalLabReportFeeCol: totalLabReportCol,
+    totalPharmacyFeeCol: totalPharmacyCol,
+    totalUltrasoundFeeCol: totalUltrasoundCol,
+    totalOtCol,
+    totalGyneCol,
+    finalGrandTotalCashIn,
+    expenseTransactions,
+    totalExpense,
+    netBalance,
+    deptChartData,
+  } = financeMetrics;
 
   const COLORS = ["#0c8ce9", "#f59e0b", "#06b6d4", "#f43f5e", "#8b5cf6", "#10b981"];
 
@@ -1354,14 +1413,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   <span>Portal Credentials & Master Password Management</span>
                 </h4>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Special Admin Override: View all registered portal staff and update passwords dynamically with bcrypt hashing in MongoDB Atlas.
+                  Special Admin Override: View portal staff and securely update passwords with bcrypt hashing in PostgreSQL.
                 </p>
               </div>
               <button
                 onClick={fetchDbUsers}
+                disabled={isLoadingDbUsers}
                 className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 transition-colors"
               >
-                Refresh User List
+                {isLoadingDbUsers ? "Loading Users..." : "Refresh User List"}
               </button>
             </div>
 
@@ -1377,10 +1437,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {dbUsers.length === 0 ? (
+                  {isLoadingDbUsers ? (
                     <tr>
                       <td colSpan={5} className="py-6 text-center text-slate-400 italic">
-                        No portal users found in MongoDB database.
+                        Loading portal users...
+                      </td>
+                    </tr>
+                  ) : dbUsersError ? (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-rose-500">
+                        {dbUsersError}
+                      </td>
+                    </tr>
+                  ) : dbUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-slate-400 italic">
+                        No portal users found in PostgreSQL.
                       </td>
                     </tr>
                   ) : (
@@ -1458,7 +1530,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             )}
 
             <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-700 dark:text-purple-300">
-              Admin Access: Set a new password for this portal account. The password will be hashed with bcrypt before saving to MongoDB Atlas.
+              Admin Access: Set a new password for this portal account. The password will be hashed with bcrypt before saving to PostgreSQL.
             </div>
 
             <div>
